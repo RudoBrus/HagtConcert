@@ -1,6 +1,7 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { supabase } from "./supabaseClient";
+import OrganizerPage from "./OrganizerPage";
 import "./styles.css";
 
 function ArrowIcon() {
@@ -12,10 +13,53 @@ function ArrowIcon() {
 }
 
 function App() {
-  const lyricsDialog = useRef(null);
-  const [playing, setPlaying] = useState("");
+  const [registrationType, setRegistrationType] = useState("artist");
   const [submissionMessage, setSubmissionMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lineup, setLineup] = useState([]);
+  const [isLoadingLineup, setIsLoadingLineup] = useState(Boolean(supabase));
+  const [lineupError, setLineupError] = useState("");
+  const [lineupConnectionError, setLineupConnectionError] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+
+    let isActive = true;
+    async function loadLineup() {
+      const { data, error } = await supabase
+        .from("lineup")
+        .select("id, entry_type, display_name, instrument, members, photo_path, created_at")
+        .order("created_at", { ascending: true });
+
+      if (!isActive) return;
+      if (error) {
+        console.error("Live lineup load failed:", error);
+        setLineupError("The live lineup couldn’t be loaded. Please try again later.");
+      } else {
+        setLineup(data ?? []);
+        setLineupError("");
+      }
+      setIsLoadingLineup(false);
+    }
+
+    const channel = supabase
+      .channel("public-lineup")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "lineup_revision" }, loadLineup)
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Live lineup subscription failed:", status);
+          setLineupConnectionError("Live updates are temporarily unavailable. Refresh to see the latest lineup.");
+        } else if (status === "SUBSCRIBED") {
+          setLineupConnectionError("");
+        }
+      });
+
+    loadLineup();
+    return () => {
+      isActive = false;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
 
   async function handleRsvp(event) {
     event.preventDefault();
@@ -26,13 +70,21 @@ function App() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const playingAnswer = formData.get("playing");
     const rsvp = {
       name: String(formData.get("name")).trim(),
-      attendance: formData.get("attendance"),
-      playing: playingAnswer,
-      performance: playingAnswer === "yes" ? String(formData.get("performance")).trim() : null,
-      dinner: formData.get("dinner"),
+      registration_type: registrationType,
+      artist_name: registrationType === "artist"
+        ? String(formData.get("artist_name") ?? "").trim() || null
+        : null,
+      band_name: registrationType === "band"
+        ? String(formData.get("band_name") ?? "").trim()
+        : null,
+      band_members: registrationType === "band"
+        ? String(formData.get("band_members") ?? "").trim()
+        : null,
+      instrument: registrationType === "artist"
+        ? String(formData.get("instrument") ?? "").trim() || null
+        : null,
     };
 
     setIsSubmitting(true);
@@ -42,8 +94,12 @@ function App() {
       if (error) throw error;
 
       form.reset();
-      setPlaying("");
-      setSubmissionMessage("You’re on the list. Thanks — your RSVP has been saved.");
+      setRegistrationType("artist");
+      setSubmissionMessage(
+        registrationType === "audience"
+          ? "You’re on the list. See you there!"
+          : "You’re on the list — your act will appear in the live lineup."
+      );
     } catch (error) {
       console.error("RSVP submission failed:", error);
       setSubmissionMessage("Sorry, we couldn’t save your RSVP. Please try again or contact the organizers.");
@@ -131,38 +187,52 @@ function App() {
         <section className="program-section section-wrap" id="program">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">The night, in notes</p>
-              <h2>A little structure.<br /><em>A lot of surprises.</em></h2>
+              <p className="eyebrow"><span className="live-dot" /> The live lineup</p>
+              <h2>On the bill.<br /><em>As it happens.</em></h2>
             </div>
             <p className="section-description">
-              The line-up will take shape as people sign up. On the night,
-              tap a song to open its singalong lyrics.
+              Artists and bands appear here as soon as they sign up. Coming to watch?
+              You’ll be part of the crowd, not the bill.
             </p>
           </div>
 
-          <div className="program-preview">
-            <div className="program-marker"><span>01</span><i /></div>
-            <div className="program-card">
-              <div className="program-card-top">
-                <span className="tag">SINGALONG PREVIEW</span>
-                <span className="preview-label">Demo</span>
-              </div>
-              <div className="program-card-body">
-                <div>
-                  <h3>Your song goes here</h3>
-                  <p>Performer and instrument will be listed here</p>
-                </div>
-                <button
-                  className="lyrics-button"
-                  type="button"
-                  onClick={() => lyricsDialog.current?.showModal()}
-                >
-                  Preview lyrics <ArrowIcon />
-                </button>
-              </div>
-            </div>
-          </div>
-          <p className="program-footnote">The real programme will appear here closer to the event.</p>
+          {isLoadingLineup && <p className="lineup-message">Loading the live lineup…</p>}
+          {!supabase && (
+            <p className="lineup-message">The live lineup will appear once registration storage is connected.</p>
+          )}
+          {lineupError && <p className="lineup-message lineup-error" role="status">{lineupError}</p>}
+          {lineupConnectionError && (
+            <p className="lineup-message lineup-error" role="status">{lineupConnectionError}</p>
+          )}
+          {!isLoadingLineup && !lineupError && supabase && lineup.length === 0 && (
+            <p className="lineup-message">No acts on the bill just yet. Be the first to sign up!</p>
+          )}
+          {lineup.length > 0 && (
+            <ol className="lineup-list" aria-label="Registered artists and bands">
+              {lineup.map((act, index) => {
+                const photoUrl = act.photo_path
+                  ? supabase.storage.from("lineup-photos").getPublicUrl(act.photo_path).data.publicUrl
+                  : null;
+
+                return (
+                  <li className="lineup-entry" key={act.id}>
+                    <span className="lineup-number">{String(index + 1).padStart(2, "0")}</span>
+                    <div className="lineup-entry-copy">
+                      <span className="lineup-type">{act.entry_type === "band" ? "Band" : "Artist"}</span>
+                      <h3>{act.display_name}</h3>
+                      {act.instrument && <p className="lineup-instrument">{act.instrument}</p>}
+                      {act.members && <p>{act.members}</p>}
+                    </div>
+                    <div className="lineup-photo-frame">
+                      {photoUrl
+                        ? <img src={photoUrl} alt={`${act.display_name}`} loading="lazy" />
+                        : <span aria-hidden="true">✳</span>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </section>
 
         <section className="rsvp-section" id="rsvp">
@@ -171,73 +241,97 @@ function App() {
               <p className="eyebrow"><span className="live-dot" /> Pull up a chair</p>
               <h2>Count<br />yourself <em>in.</em></h2>
               <p>
-                Coming for the music, the meal, or both? Let us know what
-                you’re thinking. Plans can change; this is just a first hello.
+                Sign up to perform solo, bring your band, or come enjoy the music.
+                There’s room for everyone.
               </p>
               <div className="rsvp-note"><span aria-hidden="true">✳</span> Friends of every skill level welcome.</div>
             </div>
             <form className="rsvp-form" onSubmit={handleRsvp}>
               <p className="form-kicker">Raise your hand</p>
               <label>
-                Your name
+                Your name{" "}
+                <span className="field-hint">
+                  {registrationType === "artist"
+                    ? "Private contact; shown publicly if artist name is blank"
+                    : "Private — for the organizers"}
+                </span>
                 <input name="name" autoComplete="name" placeholder="What should we call you?" required />
               </label>
-              <label>
-                Are you coming?
-                <select name="attendance" defaultValue="" required>
-                  <option value="" disabled>Choose one</option>
-                  <option value="yes">Yes, count me in</option>
-                  <option value="maybe">Maybe — still figuring it out</option>
-                  <option value="no">Sorry, I can’t make it</option>
-                </select>
-              </label>
               <fieldset>
-                <legend>Want to play something?</legend>
-                <div className="choice-row">
+                <legend>How are you joining?</legend>
+                <div className="choice-row registration-choices">
                   <label className="choice">
                     <input
                       type="radio"
-                      name="playing"
-                      value="yes"
-                      checked={playing === "yes"}
-                      onChange={(event) => setPlaying(event.target.value)}
+                      name="registration_type"
+                      value="artist"
+                      checked={registrationType === "artist"}
+                      onChange={(event) => setRegistrationType(event.target.value)}
                       required
                     />
-                    <span>Yes, I’m up for it</span>
+                    <span>Solo artist</span>
                   </label>
                   <label className="choice">
                     <input
                       type="radio"
-                      name="playing"
-                      value="not-sure"
-                      checked={playing === "not-sure"}
-                      onChange={(event) => setPlaying(event.target.value)}
+                      name="registration_type"
+                      value="band"
+                      checked={registrationType === "band"}
+                      onChange={(event) => setRegistrationType(event.target.value)}
                     />
-                    <span>Maybe / just singing</span>
+                    <span>Band</span>
+                  </label>
+                  <label className="choice">
+                    <input
+                      type="radio"
+                      name="registration_type"
+                      value="audience"
+                      checked={registrationType === "audience"}
+                      onChange={(event) => setRegistrationType(event.target.value)}
+                    />
+                    <span>Coming to watch</span>
                   </label>
                 </div>
               </fieldset>
-              {playing === "yes" && (
-                <label>
-                  What might you play?
-                  <input name="performance" placeholder="Instrument, song, or idea" required />
-                </label>
+              {registrationType === "artist" && (
+                <>
+                  <label>
+                    Artist name <span className="field-hint">Optional — defaults to your name</span>
+                    <input name="artist_name" maxLength="120" placeholder="Your stage or artist name" />
+                  </label>
+                  <label>
+                    Instrument(s) <span className="field-hint">Optional</span>
+                    <input name="instrument" maxLength="120" placeholder="Vocals, guitar, piano…" />
+                  </label>
+                </>
               )}
-              <label>
-                Joining for dinner?
-                <select name="dinner" defaultValue="" required>
-                  <option value="" disabled>Choose one</option>
-                  <option value="yes">Yes, save me a plate</option>
-                  <option value="no">No, thanks</option>
-                  <option value="unsure">Not sure yet</option>
-                </select>
-              </label>
+              {registrationType === "band" && (
+                <>
+                  <label>
+                    Band name
+                    <input name="band_name" maxLength="120" placeholder="What’s your band called?" required />
+                  </label>
+                  <label>
+                    Who’s playing?
+                    <textarea
+                      name="band_members"
+                      maxLength="500"
+                      placeholder={"List names and instruments, e.g.\nAlex — vocals\nSam — guitar"}
+                      required
+                      rows="3"
+                    />
+                  </label>
+                </>
+              )}
+              <p className="form-disclaimer">
+                Artist names (or your name if left blank), instruments, and band lineups appear publicly. Contact names and audience registrations stay private.
+              </p>
               <button className="button button-dark" type="submit" disabled={!supabase || isSubmitting}>
-                {isSubmitting ? "Saving..." : "Send my RSVP"} <ArrowIcon />
+                {isSubmitting ? "Saving..." : "Count me in"} <ArrowIcon />
               </button>
               <p className="form-disclaimer">
                 {supabase
-                  ? "Your response is visible to the event organizers only."
+                  ? "Your registration is saved securely."
                   : "RSVP saving isn’t set up yet. Nothing entered here is sent or saved."}
               </p>
               <p className="form-status" role="status">{submissionMessage}</p>
@@ -261,28 +355,13 @@ function App() {
         <a href="#top" className="back-top">Back to top ↑</a>
       </footer>
 
-      <dialog
-        className="lyrics-dialog"
-        ref={lyricsDialog}
-        aria-labelledby="lyrics-title"
-        onClick={(event) => {
-          if (event.target === lyricsDialog.current) lyricsDialog.current.close();
-        }}
-      >
-        <form method="dialog">
-          <button className="dialog-close" aria-label="Close lyrics preview">×</button>
-        </form>
-        <p className="eyebrow">Sing it together</p>
-        <h2 id="lyrics-title">Lyrics, up close.</h2>
-        <p className="dialog-copy">
-          On the night, song lyrics will appear here in a big, easy-to-read
-          format. We’ll add lyrics that performers have permission to share.
-        </p>
-        <div className="lyrics-placeholder">Your song’s words<br />will live here.</div>
-        <p className="dialog-note">This is a preview card, not a real song.</p>
-      </dialog>
     </>
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+const root = createRoot(document.getElementById("root"));
+root.render(
+  window.location.pathname.replace(/\/+$/, "") === "/organize"
+    ? <OrganizerPage />
+    : <App />
+);
