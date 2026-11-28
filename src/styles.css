@@ -274,6 +274,7 @@ h1, h2 { font-family: var(--display); }
 .choice input { accent-color: #ba248f; }
 .button-dark { width: 100%; margin-top: 4px; background: var(--ink); color: white; }
 .button-dark:hover { background: #3b1a3b; }
+.button-dark:disabled { background: #817986; cursor: not-allowed; }
 .form-disclaimer, .form-status { margin: 13px 0 0; color: #807584; font-size: 10px; line-height: 1.6; }
 .form-status { min-height: 16px; color: #641c56; }
 

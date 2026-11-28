@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { supabase } from "./supabaseClient";
 import "./styles.css";
 
 function ArrowIcon() {
@@ -14,12 +15,41 @@ function App() {
   const lyricsDialog = useRef(null);
   const [playing, setPlaying] = useState("");
   const [submissionMessage, setSubmissionMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleRsvp(event) {
+  async function handleRsvp(event) {
     event.preventDefault();
-    setSubmissionMessage(
-      "This is a preview: your RSVP hasn’t been sent or saved. We’ll connect the form before the site goes live.",
-    );
+    if (!supabase) {
+      setSubmissionMessage("RSVP saving isn’t set up yet. Please check back soon.");
+      return;
+    }
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const playingAnswer = formData.get("playing");
+    const rsvp = {
+      name: String(formData.get("name")).trim(),
+      attendance: formData.get("attendance"),
+      playing: playingAnswer,
+      performance: playingAnswer === "yes" ? String(formData.get("performance")).trim() : null,
+      dinner: formData.get("dinner"),
+    };
+
+    setIsSubmitting(true);
+    setSubmissionMessage("");
+    try {
+      const { error } = await supabase.from("rsvps").insert(rsvp);
+      if (error) throw error;
+
+      form.reset();
+      setPlaying("");
+      setSubmissionMessage("You’re on the list. Thanks — your RSVP has been saved.");
+    } catch (error) {
+      console.error("RSVP submission failed:", error);
+      setSubmissionMessage("Sorry, we couldn’t save your RSVP. Please try again or contact the organizers.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -202,9 +232,13 @@ function App() {
                   <option value="unsure">Not sure yet</option>
                 </select>
               </label>
-              <button className="button button-dark" type="submit">Send my RSVP <ArrowIcon /></button>
+              <button className="button button-dark" type="submit" disabled={!supabase || isSubmitting}>
+                {isSubmitting ? "Saving..." : "Send my RSVP"} <ArrowIcon />
+              </button>
               <p className="form-disclaimer">
-                Preview only: nothing entered here is sent or saved yet.
+                {supabase
+                  ? "Your response is visible to the event organizers only."
+                  : "RSVP saving isn’t set up yet. Nothing entered here is sent or saved."}
               </p>
               <p className="form-status" role="status">{submissionMessage}</p>
             </form>
