@@ -157,16 +157,11 @@ function App() {
               <span className="poster-caption">Last year at the barn <span>↗</span></span>
             </div>
             <span className="art-sticker">YOUR<br />TURN<br /><b>✳</b></span>
-            <span className="art-note">NO EXPERIENCE<br />NEEDED</span>
           </div>
-          <a className="scroll-cue" href="#about" aria-label="Scroll to learn more">
-            <span /> Scroll to feel the vibe
-          </a>
         </section>
 
         <section className="intro-section" id="about">
           <div className="section-wrap intro-grid">
-            <p className="eyebrow">The whole point</p>
             <div>
               <h2>Good music.<br /><em>Good people.</em><br />No pressure.</h2>
               <p className="intro-body">
@@ -175,7 +170,6 @@ function App() {
                 first-timers very much welcome. Come to play, sing along, dance,
                 or just soak it all in.
               </p>
-              <a className="text-link text-link-light" href="#rsvp">There’s a place for you <ArrowIcon /></a>
             </div>
             <div className="intro-aside">
               <span className="handwritten">you don’t<br />have to be<br />“good”</span>
@@ -186,14 +180,7 @@ function App() {
 
         <section className="program-section section-wrap" id="program">
           <div className="section-heading">
-            <div>
-              <p className="eyebrow"><span className="live-dot" /> The live lineup</p>
-              <h2>On the bill.<br /><em>As it happens.</em></h2>
-            </div>
-            <p className="section-description">
-              Artists and bands appear here as soon as they sign up. Coming to watch?
-              You’ll be part of the crowd, not the bill.
-            </p>
+            <h2>The lineup<br /><em>so far</em></h2>
           </div>
 
           {isLoadingLineup && <p className="lineup-message">Loading the live lineup…</p>}
@@ -238,7 +225,6 @@ function App() {
         <section className="rsvp-section" id="rsvp">
           <div className="section-wrap rsvp-grid">
             <div className="rsvp-copy">
-              <p className="eyebrow"><span className="live-dot" /> Pull up a chair</p>
               <h2>Count<br />yourself <em>in.</em></h2>
               <p>
                 Sign up to perform solo, bring your band, or come enjoy the music.
