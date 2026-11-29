@@ -1,6 +1,7 @@
 create table if not exists public.rsvps (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  registration_group uuid not null default gen_random_uuid(),
   registration_type text,
   artist_name text,
   instrument text,
@@ -10,10 +11,21 @@ create table if not exists public.rsvps (
 );
 
 alter table public.rsvps add column if not exists registration_type text;
+alter table public.rsvps add column if not exists registration_group uuid;
 alter table public.rsvps add column if not exists artist_name text;
 alter table public.rsvps add column if not exists instrument text;
 alter table public.rsvps add column if not exists band_name text;
 alter table public.rsvps add column if not exists band_members text;
+
+update public.rsvps
+set registration_group = gen_random_uuid()
+where registration_group is null;
+
+alter table public.rsvps
+  alter column registration_group set default gen_random_uuid(),
+  alter column registration_group set not null;
+create index if not exists rsvps_registration_group_idx
+  on public.rsvps (registration_group);
 
 alter table public.rsvps drop constraint if exists rsvps_attendance_check;
 alter table public.rsvps drop constraint if exists rsvps_playing_check;
@@ -40,6 +52,144 @@ begin
     update public.rsvps
     set registration_type = 'audience'
     where registration_type is null;
+  end if;
+end
+$$;
+
+create table if not exists public.program_items (
+  id uuid primary key default gen_random_uuid(),
+  position integer not null,
+  entry_type text not null check (entry_type in ('performance', 'break')),
+  act_name text not null,
+  songs jsonb not null default '[]'::jsonb,
+  is_published boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.program_items drop constraint if exists program_items_content;
+alter table public.program_items
+  add constraint program_items_content
+  check (
+    char_length(btrim(act_name)) between 1 and 160
+    and (
+      (
+        entry_type = 'performance'
+        and case
+          when jsonb_typeof(songs) = 'array' then jsonb_array_length(songs) > 0
+          else false
+        end
+      )
+      or (
+        entry_type = 'break'
+        and songs = '[]'::jsonb
+      )
+    )
+  );
+
+create index if not exists program_items_position_idx
+  on public.program_items (position, created_at);
+
+alter table public.program_items enable row level security;
+revoke all on table public.program_items from anon, authenticated;
+grant select on table public.program_items to anon, authenticated;
+grant insert, update, delete on table public.program_items to authenticated;
+
+drop policy if exists "Anyone can view published program" on public.program_items;
+create policy "Anyone can view published program"
+  on public.program_items
+  for select
+  to anon, authenticated
+  using (is_published);
+
+drop policy if exists "Organizers can view all program items" on public.program_items;
+create policy "Organizers can view all program items"
+  on public.program_items
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Organizers can add program items" on public.program_items;
+create policy "Organizers can add program items"
+  on public.program_items
+  for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Organizers can edit program items" on public.program_items;
+create policy "Organizers can edit program items"
+  on public.program_items
+  for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Organizers can remove program items" on public.program_items;
+create policy "Organizers can remove program items"
+  on public.program_items
+  for delete
+  to authenticated
+  using (true);
+
+create or replace function public.move_program_item(p_item_id uuid, p_direction integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_position integer;
+  neighbor_id uuid;
+  neighbor_position integer;
+begin
+  if auth.uid() is null or p_direction is null or p_direction not in (-1, 1) then
+    raise exception 'Not authorized or invalid direction';
+  end if;
+
+  select position into current_position
+  from public.program_items
+  where id = p_item_id;
+
+  if not found then
+    return;
+  end if;
+
+  if p_direction = -1 then
+    select id, position into neighbor_id, neighbor_position
+    from public.program_items
+    where position < current_position
+    order by position desc, created_at desc
+    limit 1;
+  else
+    select id, position into neighbor_id, neighbor_position
+    from public.program_items
+    where position > current_position
+    order by position, created_at
+    limit 1;
+  end if;
+
+  if neighbor_id is null then
+    return;
+  end if;
+
+  update public.program_items set position = neighbor_position where id = p_item_id;
+  update public.program_items set position = current_position where id = neighbor_id;
+end;
+$$;
+
+revoke all on function public.move_program_item(uuid, integer) from public, anon, authenticated;
+grant execute on function public.move_program_item(uuid, integer) to authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'program_items'
+    ) then
+    alter publication supabase_realtime add table public.program_items;
   end if;
 end
 $$;
@@ -100,8 +250,10 @@ $$;
 
 alter table public.rsvps enable row level security;
 revoke all on table public.rsvps from anon, authenticated;
-grant insert (name, registration_type, artist_name, instrument, band_name, band_members)
+grant insert (name, registration_group, registration_type, artist_name, instrument, band_name, band_members)
   on table public.rsvps to anon, authenticated;
+grant select on table public.rsvps to authenticated;
+grant delete on table public.rsvps to authenticated;
 
 create policy "Anyone can submit an RSVP"
   on public.rsvps
@@ -109,26 +261,104 @@ create policy "Anyone can submit an RSVP"
   to anon, authenticated
   with check (true);
 
+drop policy if exists "Shared organizers can view RSVP list" on public.rsvps;
+create policy "Shared organizers can view RSVP list"
+  on public.rsvps
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Shared organizers can remove RSVP registrations" on public.rsvps;
+create policy "Shared organizers can remove RSVP registrations"
+  on public.rsvps
+  for delete
+  to authenticated
+  using (true);
+
 create table if not exists public.lineup (
-  id uuid primary key references public.rsvps(id) on delete cascade,
+  id uuid primary key default gen_random_uuid(),
+  rsvp_id uuid not null references public.rsvps(id) on delete cascade,
   entry_type text not null check (entry_type in ('artist', 'band')),
+  position integer,
   display_name text not null,
   instrument text,
   members text,
   photo_path text,
+  photo_position_x integer not null default 50,
+  photo_position_y integer not null default 50,
   is_published boolean not null default true,
   created_at timestamptz not null default now()
 );
 
+alter table public.lineup add column if not exists rsvp_id uuid;
+alter table public.lineup add column if not exists position integer;
+update public.lineup
+set rsvp_id = id
+where rsvp_id is null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.lineup'::regclass
+      and conname = 'lineup_rsvp_id_fkey'
+  ) then
+    alter table public.lineup
+      add constraint lineup_rsvp_id_fkey
+      foreign key (rsvp_id) references public.rsvps(id) on delete cascade;
+  end if;
+end
+$$;
+
+alter table public.lineup alter column id set default gen_random_uuid();
+alter table public.lineup alter column rsvp_id set not null;
+alter table public.lineup drop constraint if exists lineup_id_fkey;
+create index if not exists lineup_rsvp_id_idx
+  on public.lineup (rsvp_id);
+
+with current_max as (
+  select coalesce(max(position), 0) as position from public.lineup
+),
+ranked_null_positions as (
+  select lineup.id, current_max.position + row_number() over (order by lineup.created_at, lineup.id) as position
+  from public.lineup
+  cross join current_max
+  where lineup.position is null
+)
+update public.lineup
+set position = ranked_null_positions.position
+from ranked_null_positions
+where public.lineup.id = ranked_null_positions.id;
+
+create sequence if not exists public.lineup_position_seq;
+select setval(
+  'public.lineup_position_seq',
+  coalesce((select max(position) from public.lineup), 0) + 1,
+  false
+);
+alter table public.lineup
+  alter column position set default nextval('public.lineup_position_seq'::regclass),
+  alter column position set not null;
+create index if not exists lineup_position_idx
+  on public.lineup (position, created_at);
+
 alter table public.lineup add column if not exists instrument text;
 alter table public.lineup add column if not exists photo_path text;
+alter table public.lineup add column if not exists photo_position_x integer not null default 50;
+alter table public.lineup add column if not exists photo_position_y integer not null default 50;
 alter table public.lineup add column if not exists is_published boolean not null default true;
 
 alter table public.lineup drop constraint if exists lineup_display_name_length;
 alter table public.lineup drop constraint if exists lineup_entry_fields;
+alter table public.lineup drop constraint if exists lineup_photo_position_range;
 alter table public.lineup
   add constraint lineup_display_name_length
     check (char_length(btrim(display_name)) between 1 and 120),
+  add constraint lineup_photo_position_range
+    check (
+      photo_position_x between 0 and 100
+      and photo_position_y between 0 and 100
+    ),
   add constraint lineup_entry_fields
     check (
       (
@@ -144,11 +374,67 @@ alter table public.lineup
       )
     );
 
+create or replace function public.move_lineup_act(p_act_id uuid, p_direction integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_position integer;
+  neighbor_id uuid;
+  neighbor_position integer;
+begin
+  if auth.uid() is null or p_direction is null or p_direction not in (-1, 1) then
+    raise exception 'Not authorized or invalid direction';
+  end if;
+
+  select position into current_position
+  from public.lineup
+  where id = p_act_id
+  for update;
+
+  if not found then
+    return;
+  end if;
+
+  if p_direction = -1 then
+    select id, position into neighbor_id, neighbor_position
+    from public.lineup
+    where position < current_position
+    order by position desc, created_at desc, id desc
+    limit 1
+    for update;
+  else
+    select id, position into neighbor_id, neighbor_position
+    from public.lineup
+    where position > current_position
+    order by position, created_at, id
+    limit 1
+    for update;
+  end if;
+
+  if neighbor_id is null then
+    return;
+  end if;
+
+  update public.lineup set position = neighbor_position where id = p_act_id;
+  update public.lineup set position = current_position where id = neighbor_id;
+end;
+$$;
+
+revoke all on function public.move_lineup_act(uuid, integer) from public, anon, authenticated;
+grant execute on function public.move_lineup_act(uuid, integer) to authenticated;
+
 alter table public.lineup enable row level security;
 revoke all on table public.lineup from anon, authenticated;
 grant select on table public.lineup to anon, authenticated;
-grant update (display_name, instrument, members, photo_path, is_published)
+grant update (
+  display_name, instrument, members, photo_path,
+  photo_position_x, photo_position_y, is_published
+)
   on table public.lineup to authenticated;
+grant delete on table public.lineup to authenticated;
 
 drop policy if exists "Anyone can view the public lineup" on public.lineup;
 create policy "Anyone can view the public lineup"
@@ -172,6 +458,13 @@ create policy "Shared organizers can edit lineup"
   to authenticated
   using (true)
   with check (true);
+
+drop policy if exists "Shared organizers can remove lineup acts" on public.lineup;
+create policy "Shared organizers can remove lineup acts"
+  on public.lineup
+  for delete
+  to authenticated
+  using (true);
 
 create table if not exists public.lineup_revision (
   id boolean primary key default true check (id),
@@ -218,6 +511,18 @@ revoke all on function public.bump_lineup_revision() from public, anon, authenti
 drop trigger if exists lineup_bump_revision on public.lineup;
 create trigger lineup_bump_revision
   after insert or update or delete on public.lineup
+  for each row execute function public.bump_lineup_revision();
+
+drop trigger if exists rsvps_audience_bump_revision on public.rsvps;
+create trigger rsvps_audience_bump_revision
+  after insert on public.rsvps
+  for each row
+  when (new.registration_type = 'audience')
+  execute function public.bump_lineup_revision();
+
+drop trigger if exists program_items_bump_revision on public.program_items;
+create trigger program_items_bump_revision
+  after insert or update or delete on public.program_items
   for each row execute function public.bump_lineup_revision();
 
 drop policy if exists "Lineup editors can upload photos" on storage.objects;
@@ -269,7 +574,7 @@ set search_path = ''
 as $$
 begin
   if new.registration_type in ('artist', 'band') then
-    insert into public.lineup (id, entry_type, display_name, instrument, members, created_at)
+    insert into public.lineup (rsvp_id, entry_type, display_name, instrument, members, created_at)
     values (
       new.id,
       new.registration_type,
@@ -281,13 +586,7 @@ begin
       new.instrument,
       new.band_members,
       new.created_at
-    )
-    on conflict (id) do update
-    set entry_type = excluded.entry_type,
-        display_name = excluded.display_name,
-        instrument = excluded.instrument,
-        members = excluded.members,
-        created_at = excluded.created_at;
+    );
   end if;
   return new;
 end;
@@ -300,8 +599,9 @@ create trigger rsvps_add_to_lineup
   after insert on public.rsvps
   for each row execute function public.add_rsvp_to_lineup();
 
-insert into public.lineup (id, entry_type, display_name, instrument, members, created_at)
+insert into public.lineup (id, rsvp_id, entry_type, display_name, instrument, members, created_at)
 select
+  id,
   id,
   registration_type,
   case
@@ -313,7 +613,10 @@ select
   created_at
 from public.rsvps
 where registration_type in ('artist', 'band')
-on conflict (id) do nothing;
+  and not exists (
+    select 1 from public.lineup
+    where lineup.rsvp_id = rsvps.id
+  );
 
 do $$
 begin

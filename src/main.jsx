@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { supabase } from "./supabaseClient";
 import OrganizerPage from "./OrganizerPage";
+import ProgramPage from "./ProgramPage";
 import "./styles.css";
 
 function ArrowIcon() {
@@ -28,7 +29,8 @@ function App() {
     async function loadLineup() {
       const { data, error } = await supabase
         .from("lineup")
-        .select("id, entry_type, display_name, instrument, members, photo_path, created_at")
+        .select("id, position, entry_type, display_name, instrument, members, photo_path, photo_position_x, photo_position_y, created_at")
+        .order("position", { ascending: true })
         .order("created_at", { ascending: true });
 
       if (!isActive) return;
@@ -70,20 +72,22 @@ function App() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
+    const name = String(formData.get("name")).trim();
     const rsvp = {
-      name: String(formData.get("name")).trim(),
+      name,
+      registration_group: crypto.randomUUID(),
       registration_type: registrationType,
       artist_name: registrationType === "artist"
         ? String(formData.get("artist_name") ?? "").trim() || null
+        : null,
+      instrument: registrationType === "artist"
+        ? String(formData.get("instrument") ?? "").trim() || null
         : null,
       band_name: registrationType === "band"
         ? String(formData.get("band_name") ?? "").trim()
         : null,
       band_members: registrationType === "band"
         ? String(formData.get("band_members") ?? "").trim()
-        : null,
-      instrument: registrationType === "artist"
-        ? String(formData.get("instrument") ?? "").trim() || null
         : null,
     };
 
@@ -117,7 +121,7 @@ function App() {
         </a>
         <nav className="main-nav" aria-label="Main navigation">
           <a href="#about">The night</a>
-          <a href="#program">Program</a>
+          <a href="/program">Program</a>
           <a href="#rsvp">Join us</a>
         </nav>
         <a className="header-cta" href="#rsvp">Save your spot <ArrowIcon /></a>
@@ -178,7 +182,7 @@ function App() {
           </div>
         </section>
 
-        <section className="program-section section-wrap" id="program">
+        <section className="program-section section-wrap" id="lineup">
           <div className="section-heading">
             <h2>The lineup<br /><em>so far</em></h2>
           </div>
@@ -208,11 +212,20 @@ function App() {
                       <span className="lineup-type">{act.entry_type === "band" ? "Band" : "Artist"}</span>
                       <h3>{act.display_name}</h3>
                       {act.instrument && <p className="lineup-instrument">{act.instrument}</p>}
-                      {act.members && <p>{act.members}</p>}
+                      {act.members && <p className="lineup-members">{act.members}</p>}
                     </div>
                     <div className="lineup-photo-frame">
                       {photoUrl
-                        ? <img src={photoUrl} alt={`${act.display_name}`} loading="lazy" />
+                        ? (
+                          <img
+                            src={photoUrl}
+                            alt={`${act.display_name}`}
+                            loading="lazy"
+                            style={{
+                              objectPosition: `${act.photo_position_x ?? 50}% ${act.photo_position_y ?? 50}%`,
+                            }}
+                          />
+                        )
                         : <span aria-hidden="true">✳</span>}
                     </div>
                   </li>
@@ -227,8 +240,8 @@ function App() {
             <div className="rsvp-copy">
               <h2>Count<br />yourself <em>in.</em></h2>
               <p>
-                Sign up to perform solo, bring your band, or come enjoy the music.
-                There’s room for everyone.
+                Sign up solo, register one band at a time, or come enjoy the music.
+                If you’re in multiple bands, submit a signup for each.
               </p>
               <div className="rsvp-note"><span aria-hidden="true">✳</span> Friends of every skill level welcome.</div>
             </div>
@@ -255,7 +268,7 @@ function App() {
                       onChange={(event) => setRegistrationType(event.target.value)}
                       required
                     />
-                    <span>Solo artist</span>
+                    <span>Perform solo</span>
                   </label>
                   <label className="choice">
                     <input
@@ -265,7 +278,7 @@ function App() {
                       checked={registrationType === "band"}
                       onChange={(event) => setRegistrationType(event.target.value)}
                     />
-                    <span>Band</span>
+                    <span>Register a band</span>
                   </label>
                   <label className="choice">
                     <input
@@ -275,7 +288,7 @@ function App() {
                       checked={registrationType === "audience"}
                       onChange={(event) => setRegistrationType(event.target.value)}
                     />
-                    <span>Coming to watch</span>
+                    <span>Come to watch</span>
                   </label>
                 </div>
               </fieldset>
@@ -298,11 +311,12 @@ function App() {
                     <input name="band_name" maxLength="120" placeholder="What’s your band called?" required />
                   </label>
                   <label>
-                    Who’s playing?
+                    Who’s playing?{" "}
+                    <span className="field-hint">Include yourself and the rest of the band</span>
                     <textarea
                       name="band_members"
                       maxLength="500"
-                      placeholder={"List names and instruments, e.g.\nAlex — vocals\nSam — guitar"}
+                      placeholder={"List everyone and their instruments, e.g.\nAlex — vocals\nSam — guitar"}
                       required
                       rows="3"
                     />
@@ -347,7 +361,10 @@ function App() {
 
 const root = createRoot(document.getElementById("root"));
 root.render(
-  window.location.pathname.replace(/\/+$/, "") === "/organize"
-    ? <OrganizerPage />
-    : <App />
+  (() => {
+    const path = window.location.pathname.replace(/\/+$/, "");
+    if (path === "/organize") return <OrganizerPage />;
+    if (path === "/program") return <ProgramPage />;
+    return <App />;
+  })()
 );

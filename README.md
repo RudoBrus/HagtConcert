@@ -22,7 +22,7 @@ Without Supabase settings, registration stays disabled and the live lineup is un
    VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
    ```
 
-The publishable/anon key is intended for browser use. **Never use or publish the `service_role` or secret key.** Row-level security lets visitors submit registrations and read only the public `lineup` table; private `rsvps` records cannot be listed or changed from the site. Artist names (or their registration name if no artist name is supplied), instruments, band names, band members, and lineup photos are public. Audience registrations and contact names stay private. To review all registrations, sign in to Supabase and open Table Editor → `rsvps`.
+The publishable/anon key is intended for browser use. **Never use or publish the `service_role` or secret key.** Row-level security lets visitors submit registrations and read only published lineup and program items; only signed-in organizers can read private `rsvps` records for the attendance list and edit the program. Artist names (or their registration name if no artist name is supplied), instruments, band names, band members, lineup photos, published songs, and sing-along lyrics are public. Audience registrations and contact names stay private. A person can register one band or solo act per signup, then submit additional registrations for other bands or for a solo act; each is stored as a separate RSVP and independently editable lineup entry. To review registrations, sign in to Supabase and open Table Editor → `rsvps`.
 
 The schema script adds a public lineup revision signal to Supabase Realtime so new registrations and organizer edits appear without refreshing. It also creates a public photo bucket. Only signed-in Supabase users can edit the lineup or upload photos.
 
@@ -32,7 +32,7 @@ The schema script adds a public lineup revision signal to Supabase Realtime so n
 2. Disable Supabase Auth signups in Authentication settings (this does not disable event RSVPs). This prevents other people from creating accounts that can edit the lineup. Any signed-in Supabase user can edit, so remove unrelated Auth users from this project.
 3. Open `https://your-site/organize` (or `http://localhost:5173/organize` while developing) and sign in with the shared login.
 
-Signed-in organizers can edit artist and band names, solo instruments, band members, photos, and whether an act is shown on the public lineup. Hidden entries can be restored. JPG, PNG, and WebP photos up to 5 MB are accepted; uploaded photos are public.
+Signed-in organizers can view the attendance list and edit artist and band names, solo instruments, band members, photos, and whether an act is shown on the public lineup. Use the up/down arrows to reorder acts. Remove a signup to delete it from attendance and remove its linked act, or remove an act from the lineup while keeping its signup on attendance. When adding a photo or adjusting an existing one, drag the image or use the horizontal and vertical controls to choose its square crop. Hidden entries can be restored. They can also manage the ordered program at `/organize`: add artist/band performances with multiple songs, add break rounds, attach lyrics to sing-along songs, reorder, publish, hide, or remove program items. Visitors see published items at `/program`; sing-along lyrics are displayed in an expandable, large-print card. JPG, PNG, and WebP lineup photos up to 5 MB are accepted; uploaded photos are public.
 
 ## Deploy with Cloudflare Pages
 
