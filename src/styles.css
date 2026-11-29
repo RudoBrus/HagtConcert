@@ -288,7 +288,7 @@ h1, h2 { font-family: var(--display); }
 
 .last-call { display: flex; min-height: 350px; flex-direction: column; align-items: center; justify-content: center; padding-top: 83px; padding-bottom: 83px; text-align: center; }
 .last-call .eyebrow { margin-bottom: 18px; }
-.last-call h2 { margin-bottom: 27px; font-size: clamp(49px, 7vw, 80px); }
+.last-call h2 { margin-bottom: 0; font-size: clamp(49px, 7vw, 80px); }
 .last-call h2 em { color: var(--pink-bright); }
 .site-footer { display: flex; min-height: 100px; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 6.25vw; border-top: 1px solid #322a38; }
 .footer-wordmark .wordmark-icon { width: 36px; height: 36px; font-size: 9px; }

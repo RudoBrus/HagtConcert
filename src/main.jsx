@@ -119,11 +119,6 @@ function App() {
           <span className="wordmark-icon" aria-hidden="true">OFY</span>
           <span className="wordmark-text">Open Mic.<br />Floor’s Yours.</span>
         </a>
-        <nav className="main-nav" aria-label="Main navigation">
-          <a href="#about">The night</a>
-          <a href="/program">Program</a>
-          <a href="#rsvp">Join us</a>
-        </nav>
         <a className="header-cta" href="#rsvp">Save your spot <ArrowIcon /></a>
       </header>
 
@@ -340,9 +335,7 @@ function App() {
         </section>
 
         <section className="last-call section-wrap">
-          <p className="eyebrow">Bring your people</p>
           <h2>See you <em>at the barn.</em></h2>
-          <a className="button button-pink" href="#rsvp">I’ll be there <ArrowIcon /></a>
         </section>
       </main>
 
