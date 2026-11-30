@@ -262,6 +262,7 @@ h1, h2 { font-family: var(--display); }
 .rsvp-form textarea::placeholder { color: #a49aa5; }
 .rsvp-form input::placeholder { color: #a49aa5; }
 .field-hint { color: #817584; font-size: 10px; font-weight: 400; }
+.required-marker { color: #8a1e77; }
 .rsvp-form fieldset { margin: 0 0 18px; padding: 0; border: 0; }
 .rsvp-form legend { margin-bottom: 10px; color: #332a36; font-size: 11px; font-weight: 700; }
 .choice-row { display: flex; gap: 10px; }

@@ -243,16 +243,20 @@ function App() {
             <form className="rsvp-form" onSubmit={handleRsvp}>
               <p className="form-kicker">Raise your hand</p>
               <label>
-                Your name{" "}
-                <span className="field-hint">
-                  {registrationType === "artist"
-                    ? "Private contact; shown publicly if artist name is blank"
-                    : "Private — for the organizers"}
+                <span>
+                  Your name{" "}<span className="required-marker" aria-hidden="true">*</span>{" "}
+                  <span className="field-hint">
+                    {registrationType === "artist"
+                      ? "Private contact; shown publicly if artist name is blank"
+                      : "Private — for the organizers"}
+                  </span>
                 </span>
                 <input name="name" autoComplete="name" placeholder="What should we call you?" required />
               </label>
               <fieldset>
-                <legend>How are you joining?</legend>
+                <legend>
+                  How are you joining?{" "}<span className="required-marker" aria-hidden="true">*</span>
+                </legend>
                 <div className="choice-row registration-choices">
                   <label className="choice">
                     <input
@@ -290,11 +294,11 @@ function App() {
               {registrationType === "artist" && (
                 <>
                   <label>
-                    Artist name <span className="field-hint">Optional — defaults to your name</span>
+                    Artist name <span className="field-hint">Defaults to your name</span>
                     <input name="artist_name" maxLength="120" placeholder="Your stage or artist name" />
                   </label>
                   <label>
-                    Instrument(s) <span className="field-hint">Optional</span>
+                    Instrument(s)
                     <input name="instrument" maxLength="120" placeholder="Vocals, guitar, piano…" />
                   </label>
                 </>
@@ -302,17 +306,20 @@ function App() {
               {registrationType === "band" && (
                 <>
                   <label>
-                    Band name
+                    <span>
+                      Band name{" "}<span className="required-marker" aria-hidden="true">*</span>
+                    </span>
                     <input name="band_name" maxLength="120" placeholder="What’s your band called?" required />
                   </label>
                   <label>
-                    Who’s playing?{" "}
-                    <span className="field-hint">Include yourself and the rest of the band</span>
+                    <span>
+                      Who’s playing?{" "}
+                      <span className="field-hint">Include yourself and the rest of the band</span>
+                    </span>
                     <textarea
                       name="band_members"
                       maxLength="500"
                       placeholder={"List everyone and their instruments, e.g.\nAlex — vocals\nSam — guitar"}
-                      required
                       rows="3"
                     />
                   </label>
