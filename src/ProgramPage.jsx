@@ -22,6 +22,7 @@ function usePublicProgram() {
       const { data, error } = await supabase
         .from("program_items")
         .select("id, position, entry_type, act_name, songs, created_at")
+        .eq("is_published", true)
         .order("position", { ascending: true })
         .order("created_at", { ascending: true });
 
@@ -55,33 +56,14 @@ function usePublicProgram() {
   return { items: orderedItems(items), isLoading, errorMessage };
 }
 
-function SiteHeader() {
-  return (
-    <header className="site-header program-site-header">
-      <a className="wordmark" href="/" aria-label="Open Mic. Floor's Yours. home">
-        <span className="wordmark-icon" aria-hidden="true">OFY</span>
-        <span className="wordmark-text">Open Mic.<br />Floor’s Yours.</span>
-      </a>
-      <nav className="main-nav" aria-label="Main navigation">
-        <a href="/#about">The night</a>
-        <a href="/program" aria-current="page">Program</a>
-        <a href="/#rsvp">Join us</a>
-      </nav>
-      <a className="header-cta" href="/#rsvp">Save your spot</a>
-    </header>
-  );
-}
-
 export default function ProgramPage() {
   const { items, isLoading, errorMessage } = usePublicProgram();
 
   return (
     <>
-      <SiteHeader />
       <main className="program-page">
         <section className="program-page-hero">
           <h1>The <em>program.</em></h1>
-          <p>Acts, songs, sing-alongs, and a little breathing room in between.</p>
         </section>
 
         <section className="program-page-content" aria-label="Program for the night">
@@ -93,34 +75,37 @@ export default function ProgramPage() {
           )}
           {items.length > 0 && (
             <ol className="night-program">
-              {items.map((item, index) => (
+              {items.map((item) => (
                 <li className={`night-program-item${item.entry_type === "break" ? " night-program-break" : ""}`} key={item.id}>
                   {item.entry_type === "break" ? (
                     <div className="break-round">
-                      <span className="program-item-number">{String(index + 1).padStart(2, "0")}</span>
                       <h2>{item.act_name}</h2>
                       <span className="break-round-caption">Take a breath, grab a drink</span>
                     </div>
                   ) : (
                     <article className="program-performance">
-                      <span className="program-item-number">{String(index + 1).padStart(2, "0")}</span>
                       <div className="program-performance-content">
-                        <p className="program-act-label">On stage</p>
                         <h2>{item.act_name}</h2>
                         <ol className="program-song-list">
                           {(Array.isArray(item.songs) ? item.songs : []).map((song, songIndex) => (
                             <li className="program-song" key={song.id ?? `${item.id}-${songIndex}`}>
-                              <div className="program-song-heading">
-                                <span>{song.title}</span>
-                                {song.sing_along && <span className="singalong-badge">Sing along</span>}
-                              </div>
-                              {song.sing_along && song.lyrics && (
-                                <details className="singalong-lyrics">
-                                  <summary>Open lyrics <span aria-hidden="true">↓</span></summary>
+                              {song.sing_along && song.lyrics ? (
+                                <details className="singalong-lyrics" name="program-lyrics">
+                                  <summary className="program-song-heading">
+                                    <span>{song.title}</span>
+                                    <span className="lyrics-toggle">
+                                      Lyrics
+                                      <span className="lyrics-toggle-arrow" aria-hidden="true">↓</span>
+                                    </span>
+                                  </summary>
                                   <div className="lyrics-card">
                                     <p className="lyrics-text">{song.lyrics}</p>
                                   </div>
                                 </details>
+                              ) : (
+                                <div className="program-song-heading">
+                                  <span>{song.title}</span>
+                                </div>
                               )}
                             </li>
                           ))}
@@ -133,10 +118,6 @@ export default function ProgramPage() {
             </ol>
           )}
         </section>
-        <footer className="program-page-footer">
-          <a className="button button-pink" href="/#rsvp">Join us <span aria-hidden="true">↗</span></a>
-          <a className="back-top" href="/">Back to the event page ↑</a>
-        </footer>
       </main>
     </>
   );

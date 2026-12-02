@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "./supabaseClient";
 import OrganizerPage from "./OrganizerPage";
 import ProgramPage from "./ProgramPage";
 import "./styles.css";
+
+const SHOW_PROGRAM_LINK = false;
 
 function ArrowIcon() {
   return (
@@ -227,6 +230,28 @@ function App() {
                 );
               })}
             </ol>
+          )}
+
+          {SHOW_PROGRAM_LINK && (
+            <aside className="program-qr-card" aria-labelledby="program-qr-title">
+              <div className="program-qr-copy">
+                <p className="eyebrow">During the event</p>
+                <h3 id="program-qr-title">Program &amp; lyrics</h3>
+                <p>Scan to follow the program and open sing-along lyrics on your phone.</p>
+                <a className="button button-pink" href="/program">
+                  Open the program <ArrowIcon />
+                </a>
+              </div>
+              <a className="program-qr-link" href="/program" aria-label="Open the program">
+                <QRCodeSVG
+                  value={`${window.location.origin}/program`}
+                  size={144}
+                  marginSize={4}
+                  level="M"
+                  title="Scan to open the program"
+                />
+              </a>
+            </aside>
           )}
         </section>
 

@@ -226,6 +226,21 @@ h1, h2 { font-family: var(--display); }
   font-size: 32px;
 }
 .lineup-photo-frame img { width: 100%; height: 100%; object-fit: cover; }
+.program-qr-card {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  align-items: center;
+  gap: 30px;
+  margin-top: 40px;
+  padding: 26px 30px;
+  border: 1px solid #392e40;
+  background: rgba(255,255,255,.025);
+}
+.program-qr-copy .eyebrow { margin-bottom: 12px; color: var(--pink-bright); }
+.program-qr-copy h3 { margin: 0 0 10px; font: 600 clamp(25px, 3vw, 34px)/1.1 var(--display); letter-spacing: -.05em; }
+.program-qr-copy > p:not(.eyebrow) { max-width: 430px; margin-bottom: 20px; color: #b6aabb; font-size: 13px; line-height: 1.7; }
+.program-qr-link { display: grid; width: 160px; aspect-ratio: 1; place-items: center; justify-self: end; padding: 8px; background: #fff; }
+.program-qr-link svg { display: block; width: 100%; height: auto; }
 
 .rsvp-section { padding: 110px 0; background: #e843bf; color: var(--ink); }
 .rsvp-grid { display: grid; grid-template-columns: .85fr 1fr; align-items: start; gap: 11%; }
@@ -453,9 +468,8 @@ h1, h2 { font-family: var(--display); }
 .photo-crop-error { margin: 13px 0 0; color: #ff9add; font-size: 11px; line-height: 1.5; }
 .photo-crop-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 21px; }
 
-.program-site-header { position: relative; }
 .program-page { min-height: 100vh; padding-bottom: 70px; }
-.program-page-hero, .program-page-content, .program-page-footer {
+.program-page-hero, .program-page-content {
   width: min(940px, 87.5%);
   margin-inline: auto;
 }
@@ -467,30 +481,48 @@ h1, h2 { font-family: var(--display); }
 .program-page-content { min-height: 250px; }
 .night-program { margin: 0; padding: 0; list-style: none; }
 .night-program-item { border-bottom: 1px solid #392e40; }
-.program-performance { display: grid; grid-template-columns: 67px 1fr; gap: 20px; padding: 34px 20px; }
-.program-item-number { padding-top: 6px; color: var(--pink-bright); font: 500 15px var(--mono); }
+.program-performance { padding: 34px 20px; }
 .program-performance-content { min-width: 0; }
-.program-act-label { margin: 0 0 7px; color: #9e93a4; font: 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
 .program-performance h2 { margin: 0 0 20px; color: white; font: 600 clamp(27px, 4vw, 39px)/1.1 var(--display); letter-spacing: -.06em; overflow-wrap: anywhere; }
 .program-song-list { margin: 0; padding: 0; list-style: none; }
 .program-song { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.09); }
-.program-song-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #f9f4f6; font-size: 15px; }
-.singalong-badge { flex: 0 0 auto; padding: 5px 8px; background: rgba(215,253,126,.12); color: var(--lime); font: 9px var(--mono); letter-spacing: .5px; text-transform: uppercase; }
-.singalong-lyrics { margin-top: 13px; }
-.singalong-lyrics summary { width: fit-content; color: var(--pink-bright); cursor: pointer; font: 10px var(--mono); letter-spacing: .35px; list-style: none; }
+.program-song-heading {
+  display: inline-flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: #f9f4f6;
+  font-size: 15px;
+}
+.singalong-lyrics summary {
+  cursor: pointer;
+  list-style: none;
+}
+.singalong-lyrics summary:focus-visible .lyrics-toggle { outline: 3px solid var(--lime); outline-offset: 3px; }
 .singalong-lyrics summary::-webkit-details-marker { display: none; }
-.singalong-lyrics summary span { display: inline-block; margin-left: 5px; transition: transform .2s; }
-.singalong-lyrics[open] summary span { transform: rotate(180deg); }
+.lyrics-toggle {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  color: var(--pink-bright);
+  font: 500 11px var(--mono);
+  letter-spacing: .2px;
+}
+.singalong-lyrics summary:hover .lyrics-toggle { color: #fff; }
+.lyrics-toggle-arrow { display: inline-block; transition: transform .2s; }
+.singalong-lyrics[open] .lyrics-toggle-arrow { transform: rotate(180deg); }
+.singalong-lyrics .lyrics-card { margin-top: 13px; }
 .lyrics-card { max-width: 640px; margin-top: 13px; padding: clamp(22px, 5vw, 42px); background: var(--paper); color: var(--ink); box-shadow: 0 15px 40px rgba(0,0,0,.2); }
 .lyrics-card-label { margin: 0 0 18px; color: #8a1e77; font: 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
 .lyrics-text { margin: 0; color: #27202b; font: 500 clamp(17px, 2.4vw, 22px)/1.75 var(--display); white-space: pre-wrap; overflow-wrap: anywhere; }
 .break-round { position: relative; display: grid; min-height: 150px; justify-items: center; align-content: center; gap: 8px; margin: 18px 0; padding: 26px; overflow: hidden; background: var(--lime); color: var(--ink); text-align: center; }
-.break-round .program-item-number { position: absolute; top: 24px; left: 25px; padding: 0; color: #68753e; }
 .break-round h2 { margin: 0; font: 700 clamp(28px, 4vw, 40px)/1 var(--display); letter-spacing: -.06em; }
 .break-round-caption { color: #4a5440; font: 10px var(--mono); letter-spacing: .9px; text-transform: uppercase; }
-.program-page-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 32px; }
-.program-page-footer .back-top { margin: 0; }
-
 .program-manager { margin-top: 62px; padding-top: 35px; border-top: 1px solid #514456; }
 .program-manager-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
 .program-manager-heading .eyebrow { margin-bottom: 10px; color: var(--pink-bright); }
@@ -613,6 +645,8 @@ h1, h2 { font-family: var(--display); }
   .lineup-number { font-size: 19px; }
   .lineup-entry h3 { font-size: 23px; }
   .lineup-photo-frame { width: 72px; }
+  .program-qr-card { grid-template-columns: 1fr; gap: 22px; padding: 22px; }
+  .program-qr-link { width: 144px; justify-self: start; }
   .rsvp-section { padding: 75px 0; }
   .rsvp-grid { display: flex; flex-direction: column; gap: 35px; }
   .rsvp-copy h2 { font-size: 67px; }
@@ -635,11 +669,8 @@ h1, h2 { font-family: var(--display); }
   .attendance-entry { align-items: flex-start; gap: 10px; }
   .attendance-entry-actions { flex-direction: column; align-items: flex-end; }
   .program-page-hero { padding: 55px 0 34px; }
-  .program-performance { grid-template-columns: 35px 1fr; gap: 12px; padding: 27px 5px; }
-  .program-item-number { font-size: 12px; }
+  .program-performance { padding: 27px 5px; }
   .break-round { min-height: 135px; margin: 14px 0; padding: 22px 20px; }
-  .break-round .program-item-number { top: 15px; left: 15px; }
-  .program-page-footer { align-items: flex-start; flex-direction: column; }
   .program-manager-heading { align-items: flex-start; flex-direction: column; }
   .program-add-form { padding: 16px; }
   .program-editor-item { padding: 14px; }
