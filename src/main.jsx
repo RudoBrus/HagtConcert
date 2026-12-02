@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "./supabaseClient";
 import OrganizerPage from "./OrganizerPage";
 import ProgramPage from "./ProgramPage";
+import { getImageValidationError, imageTypes } from "./imageUploads";
 import "./styles.css";
 
 const SHOW_PROGRAM_LINK = false;
@@ -16,14 +17,159 @@ function ArrowIcon() {
   );
 }
 
+function cropSquarePhoto(file, crop) {
+  return new Promise((resolve, reject) => {
+    const previewUrl = URL.createObjectURL(file);
+    const image = new Image();
+
+    image.onload = () => {
+      try {
+        const side = Math.min(crop.size * Math.min(image.naturalWidth, image.naturalHeight), image.naturalWidth, image.naturalHeight);
+        const sourceX = Math.max(0, Math.min(image.naturalWidth - side, crop.x * image.naturalWidth));
+        const sourceY = Math.max(0, Math.min(image.naturalHeight - side, crop.y * image.naturalHeight));
+        const outputSize = Math.max(1, Math.min(1024, Math.round(side)));
+        const canvas = document.createElement("canvas");
+        canvas.width = outputSize;
+        canvas.height = outputSize;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not create an image canvas.");
+
+        context.drawImage(image, sourceX, sourceY, side, side, 0, 0, outputSize, outputSize);
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(previewUrl);
+          if (!blob) {
+            reject(new Error("Could not create the cropped photo."));
+            return;
+          }
+          resolve(new File([blob], "lineup-photo.jpg", { type: "image/jpeg" }));
+        }, "image/jpeg", 0.9);
+      } catch (error) {
+        URL.revokeObjectURL(previewUrl);
+        reject(error);
+      }
+    };
+
+    image.onerror = () => {
+      URL.revokeObjectURL(previewUrl);
+      reject(new Error("Could not load the selected photo."));
+    };
+    image.src = previewUrl;
+  });
+}
+
 function App() {
   const [registrationType, setRegistrationType] = useState("artist");
   const [submissionMessage, setSubmissionMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const [photoCrop, setPhotoCrop] = useState(null);
+  const [photoImageSize, setPhotoImageSize] = useState(null);
+  const photoCropFrameRef = React.useRef(null);
+  const photoCropDragRef = React.useRef(null);
   const [lineup, setLineup] = useState([]);
   const [isLoadingLineup, setIsLoadingLineup] = useState(Boolean(supabase));
   const [lineupError, setLineupError] = useState("");
   const [lineupConnectionError, setLineupConnectionError] = useState("");
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl("");
+      setPhotoImageSize(null);
+      setPhotoCrop(null);
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [photoFile]);
+
+  useEffect(() => {
+    const frame = photoCropFrameRef.current;
+    if (!photoPreviewUrl || !frame) return undefined;
+    const resizeObserver = new ResizeObserver(() => {
+      const bounds = frame.getBoundingClientRect();
+      if (bounds.width && bounds.height) {
+        setPhotoImageSize({ width: bounds.width, height: bounds.height });
+      }
+    });
+    resizeObserver.observe(frame);
+    return () => resizeObserver.disconnect();
+  }, [photoPreviewUrl]);
+
+  function startPhotoCropDrag(event) {
+    if (!photoCrop || !photoImageSize || event.button !== 0 && event.pointerType === "mouse") return;
+    event.preventDefault();
+    const resize = event.target.dataset.cropResize === "true";
+    event.currentTarget.setPointerCapture(event.pointerId);
+    photoCropDragRef.current = {
+      pointerId: event.pointerId,
+      resize,
+      startX: event.clientX,
+      startY: event.clientY,
+      crop: photoCrop,
+      imageSize: photoImageSize,
+    };
+  }
+
+  function movePhotoCrop(event) {
+    const drag = photoCropDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const { width, height } = drag.imageSize;
+    const minSide = Math.min(width, height);
+    const cropSide = drag.crop.size * minSide;
+    if (drag.resize) {
+      const delta = (event.clientX - drag.startX + event.clientY - drag.startY) / 2;
+      const maxSize = Math.min(
+        (width - drag.crop.x * width) / minSide,
+        (height - drag.crop.y * height) / minSide
+      );
+      const minSize = Math.min(0.16, maxSize);
+      setPhotoCrop({
+        ...drag.crop,
+        size: Math.max(minSize, Math.min(maxSize, drag.crop.size + delta / minSide)),
+      });
+      return;
+    }
+
+    const x = drag.crop.x + (event.clientX - drag.startX) / width;
+    const y = drag.crop.y + (event.clientY - drag.startY) / height;
+    setPhotoCrop({
+      ...drag.crop,
+      x: Math.max(0, Math.min(1 - cropSide / width, x)),
+      y: Math.max(0, Math.min(1 - cropSide / height, y)),
+    });
+  }
+
+  function nudgePhotoCrop(event) {
+    if (!photoCrop || !photoImageSize) return;
+    const { width, height } = photoImageSize;
+    const minSide = Math.min(width, height);
+    const step = event.shiftKey ? 0.02 : 0.005;
+
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      const maxSize = Math.min(
+        (width - photoCrop.x * width) / minSide,
+        (height - photoCrop.y * height) / minSide
+      );
+      const direction = event.key === "ArrowUp" || event.key === "ArrowRight" ? 1 : -1;
+      const size = photoCrop.size + direction * step;
+      setPhotoCrop({ ...photoCrop, size: Math.max(Math.min(0.16, maxSize), Math.min(maxSize, size)) });
+      return;
+    }
+
+    const delta = step * (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1);
+    setPhotoCrop({
+      ...photoCrop,
+      x: Math.max(0, Math.min(1 - (photoCrop.size * minSide) / width, photoCrop.x + (event.key === "ArrowLeft" ? delta : event.key === "ArrowRight" ? delta : 0))),
+      y: Math.max(0, Math.min(1 - (photoCrop.size * minSide) / height, photoCrop.y + (event.key === "ArrowUp" ? delta : event.key === "ArrowDown" ? delta : 0))),
+    });
+  }
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -76,7 +222,18 @@ function App() {
     const form = event.currentTarget;
     const formData = new FormData(form);
     const name = String(formData.get("name")).trim();
+    const selectedPhoto = registrationType === "audience" ? null : photoFile;
+    const photoValidationError = selectedPhoto ? getImageValidationError(selectedPhoto) : "";
+    if (photoValidationError) {
+      setPhotoError(photoValidationError);
+      return;
+    }
+    if (selectedPhoto && !photoCrop) {
+      setPhotoError("Wait for the photo preview to finish loading, then try again.");
+      return;
+    }
     const rsvp = {
+      id: crypto.randomUUID(),
       name,
       registration_group: crypto.randomUUID(),
       registration_type: registrationType,
@@ -96,12 +253,50 @@ function App() {
 
     setIsSubmitting(true);
     setSubmissionMessage("");
+    let rsvpSaved = false;
+    let uploadedPhotoPath = "";
     try {
+      let photoForUpload = selectedPhoto;
+      if (selectedPhoto) {
+        try {
+          photoForUpload = await cropSquarePhoto(selectedPhoto, photoCrop);
+        } catch (error) {
+          console.error("RSVP photo crop failed:", error);
+          setPhotoError("Couldn’t prepare that photo. Please choose it again and try once more.");
+          return;
+        }
+      }
+
       const { error } = await supabase.from("rsvps").insert(rsvp);
       if (error) throw error;
+      rsvpSaved = true;
+
+      if (photoForUpload) {
+        const photoPath = `rsvp-submissions/${rsvp.id}/${crypto.randomUUID()}.${imageTypes[photoForUpload.type]}`;
+        const { error: uploadError } = await supabase.storage
+          .from("lineup-photos")
+          .upload(photoPath, photoForUpload, {
+            cacheControl: "3600",
+            contentType: photoForUpload.type,
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+        uploadedPhotoPath = photoPath;
+
+        const { error: attachError } = await supabase.rpc("attach_rsvp_photo", {
+          p_rsvp_id: rsvp.id,
+          p_object_name: photoPath,
+          p_photo_position_x: 50,
+          p_photo_position_y: 50,
+        });
+        if (attachError) throw attachError;
+        uploadedPhotoPath = "";
+      }
 
       form.reset();
       setRegistrationType("artist");
+      setPhotoFile(null);
+      setPhotoError("");
       setSubmissionMessage(
         registrationType === "audience"
           ? "You’re on the list. See you there!"
@@ -109,7 +304,21 @@ function App() {
       );
     } catch (error) {
       console.error("RSVP submission failed:", error);
-      setSubmissionMessage("Sorry, we couldn’t save your RSVP. Please try again or contact the organizers.");
+      if (rsvpSaved) {
+        if (uploadedPhotoPath) {
+          const { error: cleanupError } = await supabase.storage
+            .from("lineup-photos")
+            .remove([uploadedPhotoPath]);
+          if (cleanupError) console.error("Failed RSVP photo cleanup:", cleanupError);
+        }
+        form.reset();
+        setRegistrationType("artist");
+        setPhotoFile(null);
+        setPhotoError("");
+        setSubmissionMessage("Your RSVP was saved, but the photo couldn’t be added. Please contact the organizers if you’d still like it included.");
+      } else {
+        setSubmissionMessage("Sorry, we couldn’t save your RSVP. Please try again or contact the organizers.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -117,14 +326,6 @@ function App() {
 
   return (
     <>
-      <header className="site-header">
-        <a className="wordmark" href="#top" aria-label="Open Mic. Floor's Yours. home">
-          <span className="wordmark-icon" aria-hidden="true">OFY</span>
-          <span className="wordmark-text">Open Mic.<br />Floor’s Yours.</span>
-        </a>
-        <a className="header-cta" href="#rsvp">Save your spot <ArrowIcon /></a>
-      </header>
-
       <main id="top">
         <section className="hero section-wrap">
           <div className="hero-copy">
@@ -310,7 +511,14 @@ function App() {
                       name="registration_type"
                       value="audience"
                       checked={registrationType === "audience"}
-                      onChange={(event) => setRegistrationType(event.target.value)}
+                      onChange={(event) => {
+                        setRegistrationType(event.target.value);
+                        setPhotoFile(null);
+                        setPhotoError("");
+                        setPhotoCrop(null);
+                        setPhotoImageSize(null);
+                        photoCropDragRef.current = null;
+                      }}
                     />
                     <span>Come to watch</span>
                   </label>
@@ -349,6 +557,103 @@ function App() {
                     />
                   </label>
                 </>
+              )}
+              {registrationType !== "audience" && (
+                <div className="rsvp-photo-field">
+                  <p className="rsvp-photo-label">Lineup photo <span className="field-hint">Optional</span></p>
+                  <label className="organizer-upload rsvp-add-photo">
+                    {photoFile ? "Change photo" : "Add a photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={isSubmitting}
+                      onChange={(event) => {
+                        const [file] = event.target.files ?? [];
+                        event.target.value = "";
+                        if (!file) return;
+
+                        const validationError = getImageValidationError(file);
+                        if (validationError) {
+                          setPhotoFile(null);
+                          setPhotoError(validationError);
+                          setPhotoCrop(null);
+                          setPhotoImageSize(null);
+                          photoCropDragRef.current = null;
+                          return;
+                        }
+                        setPhotoFile(file);
+                        setPhotoCrop(null);
+                        setPhotoImageSize(null);
+                        photoCropDragRef.current = null;
+                        setPhotoError("");
+                      }}
+                    />
+                  </label>
+                  <p className="rsvp-photo-hint">JPG, PNG, or WebP up to 5 MB. This photo will appear publicly with your act.</p>
+                  {photoError && <p className="rsvp-photo-error" role="alert">{photoError}</p>}
+                  {photoPreviewUrl && (
+                    <div className="rsvp-photo-crop-editor">
+                      <p className="rsvp-photo-hint">Drag the square to move it. Drag the corner to resize.</p>
+                      <div className="rsvp-crop-stage">
+                        <div
+                          className="rsvp-crop-frame"
+                          ref={photoCropFrameRef}
+                          onPointerDown={startPhotoCropDrag}
+                          onPointerMove={movePhotoCrop}
+                          onPointerUp={() => { photoCropDragRef.current = null; }}
+                          onPointerCancel={() => { photoCropDragRef.current = null; }}
+                        >
+                          <img
+                            src={photoPreviewUrl}
+                            alt="Photo preview with square crop selection"
+                            draggable="false"
+                            onLoad={(event) => {
+                              const bounds = event.currentTarget.getBoundingClientRect();
+                              const minSide = Math.min(bounds.width, bounds.height);
+                              setPhotoImageSize({ width: bounds.width, height: bounds.height });
+                              setPhotoCrop({
+                                x: (bounds.width - minSide * 0.8) / (2 * bounds.width),
+                                y: (bounds.height - minSide * 0.8) / (2 * bounds.height),
+                                size: 0.8,
+                              });
+                            }}
+                          />
+                          {photoCrop && photoImageSize && (
+                            <div
+                              className="rsvp-crop-selection"
+                              role="group"
+                              aria-label="Square crop selection. Use arrow keys to move; hold Shift and use arrow keys to resize."
+                              tabIndex="0"
+                              onKeyDown={nudgePhotoCrop}
+                              style={{
+                                left: `${photoCrop.x * 100}%`,
+                                top: `${photoCrop.y * 100}%`,
+                                width: `${photoCrop.size * Math.min(photoImageSize.width, photoImageSize.height)}px`,
+                                height: `${photoCrop.size * Math.min(photoImageSize.width, photoImageSize.height)}px`,
+                              }}
+                            >
+                              <span className="rsvp-crop-resize-handle" data-crop-resize="true" aria-hidden="true" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        className="rsvp-photo-remove"
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setPhotoFile(null);
+                          setPhotoError("");
+                          setPhotoCrop(null);
+                          setPhotoImageSize(null);
+                          photoCropDragRef.current = null;
+                        }}
+                      >
+                        Remove photo
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
               <p className="form-disclaimer">
                 Artist names (or your name if left blank), instruments, and band lineups appear publicly. Contact names and audience registrations stay private.

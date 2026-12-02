@@ -7,6 +7,9 @@ create table if not exists public.rsvps (
   instrument text,
   band_name text,
   band_members text,
+  photo_path text,
+  photo_position_x integer not null default 50,
+  photo_position_y integer not null default 50,
   created_at timestamptz not null default now()
 );
 
@@ -16,6 +19,16 @@ alter table public.rsvps add column if not exists artist_name text;
 alter table public.rsvps add column if not exists instrument text;
 alter table public.rsvps add column if not exists band_name text;
 alter table public.rsvps add column if not exists band_members text;
+alter table public.rsvps add column if not exists photo_path text;
+alter table public.rsvps add column if not exists photo_position_x integer not null default 50;
+alter table public.rsvps add column if not exists photo_position_y integer not null default 50;
+alter table public.rsvps drop constraint if exists rsvps_photo_position_range;
+alter table public.rsvps
+  add constraint rsvps_photo_position_range
+  check (
+    photo_position_x between 0 and 100
+    and photo_position_y between 0 and 100
+  );
 
 update public.rsvps
 set registration_group = gen_random_uuid()
@@ -250,7 +263,7 @@ $$;
 
 alter table public.rsvps enable row level security;
 revoke all on table public.rsvps from anon, authenticated;
-grant insert (name, registration_group, registration_type, artist_name, instrument, band_name, band_members)
+grant insert (id, name, registration_group, registration_type, artist_name, instrument, band_name, band_members)
   on table public.rsvps to anon, authenticated;
 grant select on table public.rsvps to authenticated;
 grant delete on table public.rsvps to authenticated;
@@ -565,6 +578,144 @@ create policy "Lineup editors can remove photos"
   for delete
   to authenticated
   using (bucket_id = 'lineup-photos');
+
+create or replace function public.can_upload_rsvp_photo(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.rsvps as rsvp
+    where rsvp.registration_type in ('artist', 'band')
+      and rsvp.photo_path is null
+      and rsvp.created_at >= now() - interval '30 minutes'
+      and split_part(p_object_name, '/', 1) = 'rsvp-submissions'
+      and split_part(p_object_name, '/', 2) = rsvp.id::text
+      and array_length(string_to_array(p_object_name, '/'), 1) = 3
+      and split_part(p_object_name, '/', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$'
+      and not exists (
+        select 1
+        from storage.objects as existing_object
+        where existing_object.bucket_id = 'lineup-photos'
+          and split_part(existing_object.name, '/', 1) = 'rsvp-submissions'
+          and split_part(existing_object.name, '/', 2) = rsvp.id::text
+      )
+  );
+$$;
+
+create or replace function public.can_delete_pending_rsvp_photo(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.rsvps as rsvp
+    where rsvp.registration_type in ('artist', 'band')
+      and rsvp.photo_path is null
+      and rsvp.created_at >= now() - interval '30 minutes'
+      and split_part(p_object_name, '/', 1) = 'rsvp-submissions'
+      and split_part(p_object_name, '/', 2) = rsvp.id::text
+      and array_length(string_to_array(p_object_name, '/'), 1) = 3
+      and split_part(p_object_name, '/', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$'
+  );
+$$;
+
+revoke all on function public.can_upload_rsvp_photo(text) from public;
+revoke all on function public.can_delete_pending_rsvp_photo(text) from public;
+grant execute on function public.can_upload_rsvp_photo(text) to anon, authenticated;
+grant execute on function public.can_delete_pending_rsvp_photo(text) to anon, authenticated;
+
+drop policy if exists "Performers can upload one RSVP photo" on storage.objects;
+create policy "Performers can upload one RSVP photo"
+  on storage.objects
+  for insert
+  to anon, authenticated
+  with check (
+    bucket_id = 'lineup-photos'
+    and public.can_upload_rsvp_photo(name)
+  );
+
+drop policy if exists "Performers can clean up an unlinked RSVP photo" on storage.objects;
+create policy "Performers can clean up an unlinked RSVP photo"
+  on storage.objects
+  for delete
+  to anon, authenticated
+  using (
+    bucket_id = 'lineup-photos'
+    and public.can_delete_pending_rsvp_photo(name)
+  );
+
+create or replace function public.attach_rsvp_photo(
+  p_rsvp_id uuid,
+  p_object_name text,
+  p_photo_position_x integer,
+  p_photo_position_y integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.rsvps as rsvp
+  set photo_path = p_object_name,
+      photo_position_x = p_photo_position_x,
+      photo_position_y = p_photo_position_y
+  where rsvp.id = p_rsvp_id
+    and rsvp.registration_type in ('artist', 'band')
+    and rsvp.photo_path is null
+    and p_photo_position_x between 0 and 100
+    and p_photo_position_y between 0 and 100
+    and rsvp.created_at >= now() - interval '30 minutes'
+    and split_part(p_object_name, '/', 2) = p_rsvp_id::text
+    and public.can_delete_pending_rsvp_photo(p_object_name)
+    and exists (
+      select 1
+      from storage.objects as uploaded_object
+      where uploaded_object.bucket_id = 'lineup-photos'
+        and uploaded_object.name = p_object_name
+    );
+
+  if not found then
+    raise exception 'Photo upload could not be linked to this RSVP';
+  end if;
+end;
+$$;
+
+drop function if exists public.attach_rsvp_photo(uuid, text);
+revoke all on function public.attach_rsvp_photo(uuid, text, integer, integer) from public;
+grant execute on function public.attach_rsvp_photo(uuid, text, integer, integer) to anon, authenticated;
+
+create or replace function public.sync_rsvp_photo_to_lineup()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.lineup
+  set photo_path = new.photo_path,
+      photo_position_x = new.photo_position_x,
+      photo_position_y = new.photo_position_y
+  where rsvp_id = new.id;
+  return new;
+end;
+$$;
+
+revoke all on function public.sync_rsvp_photo_to_lineup() from public, anon, authenticated;
+
+drop trigger if exists rsvps_sync_photo_to_lineup on public.rsvps;
+create trigger rsvps_sync_photo_to_lineup
+  after update of photo_path on public.rsvps
+  for each row
+  when (new.photo_path is distinct from old.photo_path)
+  execute function public.sync_rsvp_photo_to_lineup();
 
 create or replace function public.add_rsvp_to_lineup()
 returns trigger

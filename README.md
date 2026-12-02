@@ -24,7 +24,7 @@ Without Supabase settings, registration stays disabled and the live lineup is un
 
 The publishable/anon key is intended for browser use. **Never use or publish the `service_role` or secret key.** Row-level security lets visitors submit registrations and read only published lineup and program items; only signed-in organizers can read private `rsvps` records for the attendance list and edit the program. Artist names (or their registration name if no artist name is supplied), instruments, band names, band members, lineup photos, published songs, and sing-along lyrics are public. Audience registrations and contact names stay private. A person can register one band or solo act per signup, then submit additional registrations for other bands or for a solo act; each is stored as a separate RSVP and independently editable lineup entry. To review registrations, sign in to Supabase and open Table Editor → `rsvps`.
 
-The schema script adds a public lineup revision signal to Supabase Realtime so new registrations and organizer edits appear without refreshing. It also creates a public photo bucket. Only signed-in Supabase users can edit the lineup or upload photos.
+The schema script adds a public lineup revision signal to Supabase Realtime so new registrations and organizer edits appear without refreshing. It also creates a public photo bucket. Performers may optionally upload one photo with an RSVP, preview and adjust its square crop, and have it appear publicly on the lineup. Uploads are limited to JPG, PNG, or WebP images up to 5 MB and are linked to a recent performer registration. Only signed-in Supabase users can edit the lineup or upload, replace, and crop photos from the organizer page.
 
 ### Set up shared organizer access
 

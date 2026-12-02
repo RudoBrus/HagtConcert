@@ -1,13 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { ProgramEditor } from "./ProgramPage";
-
-const imageTypes = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
-const maxImageSize = 5 * 1024 * 1024;
+import { getImageValidationError, imageTypes } from "./imageUploads";
 
 function photoUrl(path) {
   return path
@@ -65,12 +59,9 @@ function LineupPhotoEditor({ act, isBusy, isUploading, onPhotoUpload, onCropSave
   }, [Boolean(selection)]);
 
   function chooseFile(file) {
-    if (!imageTypes[file.type]) {
-      onNotice("Choose a JPG, PNG, or WebP image.");
-      return;
-    }
-    if (file.size > maxImageSize) {
-      onNotice("That image is too large. Choose a file under 5 MB.");
+    const validationError = getImageValidationError(file);
+    if (validationError) {
+      onNotice(validationError);
       return;
     }
     onNotice("");
@@ -501,12 +492,9 @@ export default function OrganizerPage() {
 
   async function handlePhotoUpload(act, file, photoPositionX, photoPositionY) {
     setNotice("");
-    if (!imageTypes[file.type]) {
-      setNotice("Choose a JPG, PNG, or WebP image.");
-      return false;
-    }
-    if (file.size > maxImageSize) {
-      setNotice("That image is too large. Choose a file under 5 MB.");
+    const validationError = getImageValidationError(file);
+    if (validationError) {
+      setNotice(validationError);
       return false;
     }
 
